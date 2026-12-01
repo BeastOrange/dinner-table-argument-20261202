@@ -1,4 +1,4 @@
-"""Entry generator for The Dinner Table Argument Line bounty."""
+"""Entry generator for the make.fun "The Dinner Table Argument Line" bounty."""
 
 from __future__ import annotations
 
@@ -10,60 +10,66 @@ ENTRY_LINE = (
     "you are not seasoning dinner, "
     "you are announcing you make all your decisions this way."
 )
+MAX_CHARS = 180
+OUTPUT_FILENAME = "entry.txt"
 
 
-def validate_entry(line: str) -> str:
-    """Validate that the entry is a non-empty single-line UTF-8 string up to 180 chars."""
-    if "\n" in line or "\r" in line:
-        raise ValueError("Entry must be a single line without newline or carriage return characters.")
-    if not line.strip():
+def validate_line(text: str) -> str:
+    """Ensure the entry is a non-empty, single-line UTF-8 string within MAX_CHARS."""
+    if "\n" in text or "\r" in text:
+        raise ValueError("Entry must not contain newline or carriage return characters.")
+    if not text.strip():
         raise ValueError("Entry must not be empty or whitespace-only.")
-    if not (1 <= len(line) <= 180):
-        raise ValueError(f"Entry length must be between 1 and 180 characters, got {len(line)}.")
-    line.encode("utf-8", errors="strict")
-    return line
+    if not (1 <= len(text) <= MAX_CHARS):
+        raise ValueError(f"Entry must be 1 to {MAX_CHARS} characters; got {len(text)}.")
+    text.encode("utf-8", errors="strict")
+    return text
 
 
-def candidate_paths() -> list[Path]:
-    """Return ordered candidate output file paths."""
-    env_dir = os.environ.get("OUTPUT_DIR", "").strip()
-    if env_dir and env_dir != "/output":
-        return [Path(env_dir) / "entry.txt"]
-    return [
-        Path("/output/entry.txt"),
-        Path("./output/entry.txt"),
-        Path("/tmp/entry.txt"),
-    ]
+def output_candidates() -> list[Path]:
+    """Build the ordered list of candidate output paths."""
+    override_dir = os.environ.get("OUTPUT_DIR", "").strip()
+    if override_dir and override_dir != "/output":
+        return [Path(override_dir) / OUTPUT_FILENAME]
+
+    # /output may be mounted read-only or unavailable in the grading sandbox,
+    # so fall back to ./output and then /tmp when default writes fail.
+    fallback_dirs = (
+        Path("/output"),
+        Path("./output"),
+        Path("/tmp"),
+    )
+    return [directory / OUTPUT_FILENAME for directory in fallback_dirs]
 
 
-def write_and_verify(line: str, paths: list[Path]) -> Path:
-    """Write the entry plus a trailing newline to the first writable path and verify it."""
-    expected = f"{line}\n"
-    last_error: OSError | None = None
+def write_entry_file(line: str, candidates: list[Path]) -> Path:
+    """Write line plus trailing newline to the first writable target and re-read to verify."""
+    payload = f"{line}\n"
+    last_err: OSError | None = None
 
-    for path in paths:
+    for target in candidates:
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(expected, encoding="utf-8", newline="\n")
-            actual = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            last_error = exc
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(payload, encoding="utf-8", newline="\n")
+            verified = target.read_text(encoding="utf-8")
+        except OSError as err:
+            last_err = err
             continue
 
-        if actual != expected:
-            raise RuntimeError(f"Verification failed for {path}: content mismatch.")
-        return path
+        if verified != payload:
+            raise RuntimeError(f"Read-back verification failed at {target}")
+        return target
 
-    raise RuntimeError(f"Failed to write entry to any candidate path: {last_error}")
+    raise RuntimeError(f"Unable to write {OUTPUT_FILENAME} to any target: {last_err}")
 
 
 def main() -> None:
-    """Validate, write, verify, and print the bounty entry."""
-    line = validate_entry(ENTRY_LINE)
-    output_path = write_and_verify(line, candidate_paths())
-    print(line)
-    print(f"Character count: {len(line)}")
-    print(f"Verified output: {output_path}")
+    """Validate, write, verify, and print the bounty entry line."""
+    entry = validate_line(ENTRY_LINE)
+    written_path = write_entry_file(entry, output_candidates())
+    print(entry)
+    print(f"Character count: {len(entry)}")
+    print(f"Output path: {written_path}")
 
 
 if __name__ == "__main__":
