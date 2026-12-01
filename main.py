@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+# Must remain a single sentence under 180 characters.
 ENTRY_LINE = (
     "If you salt your food before tasting it, "
     "you are not seasoning dinner, "
@@ -24,6 +25,11 @@ def validate_line(text: str) -> str:
         raise ValueError(f"Entry must be 1 to {MAX_CHARS} characters; got {len(text)}.")
     text.encode("utf-8", errors="strict")
     return text
+
+
+def entry_stats(line: str) -> tuple[int, int]:
+    """Return the character count and word count of the entry line."""
+    return len(line), len(line.split())
 
 
 def output_candidates() -> list[Path]:
@@ -64,11 +70,13 @@ def write_entry_file(line: str, candidates: list[Path]) -> Path:
 
 
 def main() -> None:
-    """Validate, write, verify, and print the bounty entry line."""
+    """Validate, write, verify, and print the bounty entry line and its stats."""
     entry = validate_line(ENTRY_LINE)
     written_path = write_entry_file(entry, output_candidates())
+    char_count, word_count = entry_stats(entry)
     print(entry)
-    print(f"Character count: {len(entry)}")
+    print(f"Character count: {char_count}")
+    print(f"Word count: {word_count}")
     print(f"Output path: {written_path}")
 
 
